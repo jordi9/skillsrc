@@ -1024,8 +1024,22 @@ func (engine *Engine) installResolvedSkill(ctx context.Context, installer *insta
 	}
 	state := installedStatus(installer, engine.options.TargetDir, skill, disabled)
 	oldState := ""
+	invocationAction := ""
 	if oldSkill, ok := lockSkill(oldLock, skill.Name); ok {
 		oldState = installedStatus(installer, engine.options.TargetDir, oldSkill, disabled)
+		marker, managed := installedMarker(installer, filepath.Join(engine.options.TargetDir, skill.Name), skill.Name)
+		if managed && marker.DisableModelInvocation != disabled &&
+			installedStatus(installer, engine.options.TargetDir, oldSkill, marker.DisableModelInvocation) == "current" {
+			wasDisabled := marker.DisableModelInvocation || oldSkill.SourceDisablesModelInvocation
+			nowDisabled := disabled || skill.SourceDisablesModelInvocation
+			invocationAction = "updated"
+			if wasDisabled != nowDisabled {
+				invocationAction = "enabled"
+				if nowDisabled {
+					invocationAction = "disabled"
+				}
+			}
+		}
 	}
 	if err := installer.install(ctx, skill.Name, dir, skill.Hash, disabled); err != nil {
 		return SkillAction{}, fmt.Errorf("install %q: %w", skill.Name, err)
@@ -1035,6 +1049,8 @@ func (engine *Engine) installResolvedSkill(ctx context.Context, installer *insta
 		action = "installed"
 	} else if state == "current" {
 		action = "unchanged"
+	} else if invocationAction != "" {
+		action = invocationAction
 	} else if oldState == "current" {
 		action = "updated"
 	}

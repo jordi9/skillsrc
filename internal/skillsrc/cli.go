@@ -418,8 +418,11 @@ func printResult(output io.Writer, label string, result Result, home string, fet
 			names[skill.Action] = append(names[skill.Action], skill.Name)
 		}
 	}
-	actionLabels := map[string]string{"installed": "installed", "updated": "updated", "repaired": "restored", "pruned": "removed"}
-	for _, action := range []string{"installed", "updated", "repaired", "pruned"} {
+	actionLabels := map[string]string{
+		"installed": "installed", "updated": "updated", "repaired": "restored", "pruned": "removed",
+		"disabled": "model invocation disabled", "enabled": "model invocation enabled",
+	}
+	for _, action := range []string{"installed", "updated", "disabled", "enabled", "repaired", "pruned"} {
 		for _, name := range names[action] {
 			fmt.Fprintf(output, "✓ %s · %s\n", name, actionLabels[action])
 		}
@@ -431,6 +434,8 @@ func printResult(output io.Writer, label string, result Result, home string, fet
 	}{
 		{counts["installed"], "installed"},
 		{counts["updated"], "updated"},
+		{counts["disabled"], "model invocation disabled"},
+		{counts["enabled"], "model invocation enabled"},
 		{counts["repaired"], "restored"},
 		{counts["unchanged"], "up to date"},
 		{counts["pruned"], "removed"},

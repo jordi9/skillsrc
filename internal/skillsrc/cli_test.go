@@ -80,6 +80,60 @@ func TestCLIEndToEndWithJSONListAndDoctor(t *testing.T) {
 	assert.Empty(t, report.Issues)
 }
 
+func TestCLISyncReportsModelInvocationChanges(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	makeSkill(t, filepath.Join(root, "local", "one"), "one", "body")
+	manifest := filepath.Join(root, "skills.toml")
+	writeManifest := func(name string) {
+		writeTestFile(t, manifest, "version=1\n[[sources]]\npath=\"./local\"\nskills=[\""+name+"\"]\n")
+	}
+	writeManifest("one")
+	options := testOptions(root, manifest)
+	var output, errorOutput bytes.Buffer
+	sync := func() string {
+		output.Reset()
+		errorOutput.Reset()
+		require.Equal(t, 0, runCLIResolved(context.Background(), []string{"sync"}, options, &output, &errorOutput), errorOutput.String())
+		return output.String()
+	}
+	sync()
+
+	writeManifest("!one")
+	assert.Equal(t, "✓ one · model invocation disabled\n\n└─ Sync complete · 1 model invocation disabled\n", sync())
+	installed := filepath.Join(options.TargetDir, "one", "SKILL.md")
+	content, err := os.ReadFile(installed)
+	require.NoError(t, err)
+	assert.Contains(t, string(content), "disable-model-invocation: true")
+	assert.Equal(t, "\n└─ Sync complete · 1 up to date\n", sync())
+
+	writeManifest("one")
+	assert.Equal(t, "✓ one · model invocation enabled\n\n└─ Sync complete · 1 model invocation enabled\n", sync())
+	content, err = os.ReadFile(installed)
+	require.NoError(t, err)
+	assert.NotContains(t, string(content), "disable-model-invocation: true")
+	assert.Equal(t, "\n└─ Sync complete · 1 up to date\n", sync())
+}
+
+func TestCLISyncDoesNotReportEnabledWhenSourceDisablesInvocation(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	writeTestFile(t, filepath.Join(root, "local", "one", "SKILL.md"), "---\nname: one\ndisable-model-invocation: true\n---\nbody\n")
+	manifest := filepath.Join(root, "skills.toml")
+	writeTestFile(t, manifest, "version=1\n[[sources]]\npath=\"./local\"\nskills=[\"!one\"]\n")
+	options := testOptions(root, manifest)
+	var output, errorOutput bytes.Buffer
+	require.Equal(t, 0, runCLIResolved(context.Background(), []string{"sync"}, options, &output, &errorOutput), errorOutput.String())
+
+	writeTestFile(t, manifest, "version=1\n[[sources]]\npath=\"./local\"\nskills=[\"one\"]\n")
+	output.Reset()
+	require.Equal(t, 0, runCLIResolved(context.Background(), []string{"sync"}, options, &output, &errorOutput), errorOutput.String())
+	assert.Equal(t, "✓ one · updated\n\n└─ Sync complete · 1 updated\n", output.String())
+	content, err := os.ReadFile(filepath.Join(options.TargetDir, "one", "SKILL.md"))
+	require.NoError(t, err)
+	assert.Contains(t, string(content), "disable-model-invocation: true")
+}
+
 func TestCLISyncExplainsRepositoryFetch(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
