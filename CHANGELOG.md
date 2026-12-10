@@ -3,6 +3,22 @@
 All notable changes to this project are documented in this file.
 
 
+## [v0.5.1] - 2026-12-10
+
+
+
+### Changes
+
+- ci: avoid duplicate tag runs and verify formatting
+  ([5c92d01](https://github.com/jordi9/skillsrc/commit/5c92d01ead16dbc67e3fe4dbcf8062f7cbacc966))
+- docs: Unslop README, again
+  ([67133ec](https://github.com/jordi9/skillsrc/commit/67133eced5765362859108570e1d3183285fcea4))
+- release: rewrap changelog after editing
+  ([4ad72ae](https://github.com/jordi9/skillsrc/commit/4ad72aedf0ad654de0622725c29683530bcd5f49))
+- sync: clarify model invocation changes
+  ([8fcb0f4](https://github.com/jordi9/skillsrc/commit/8fcb0f44c94e1a6bf6952e5eb6e41d3291bcfdc3))
+- sync: prune owned installs the lock no longer names
+  ([d8dde52](https://github.com/jordi9/skillsrc/commit/d8dde52e603b4c5d87016784fe3ed07812c81929))
 ## [v0.5.0] - 2026-09-02
 
 ### Changes
