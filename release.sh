@@ -176,8 +176,8 @@ if ! "${git_command[@]}" push --atomic origin \
   echo "Your release commit and CHANGELOG.md edits remain in the working copy." >&2
   exit 1
 fi
-jj bookmark set main -r @
-jj tag set "$version" -r main
+jj bookmark set main -r "$release_commit"
+jj tag set "$version" -r "$release_commit"
 jj new main
 
 echo "Pushed $version. GitHub Actions will publish the committed changelog entry."
