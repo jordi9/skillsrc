@@ -259,6 +259,11 @@ func (engine *Engine) Doctor(ctx context.Context, repair bool) (DoctorReport, er
 			report.Issues = append(report.Issues, DoctorIssue{Kind: "install", Skill: status.Name, Message: "managed install is " + status.Status})
 		}
 	}
+	leftovers, err := engine.leftoverInstallIssues(manifest, lock)
+	if err != nil {
+		return DoctorReport{}, err
+	}
+	report.Issues = append(report.Issues, leftovers...)
 	report.Issues = append(report.Issues, engine.lockAndCacheIssues(ctx, manifest, lock)...)
 	report.Issues = append(report.Issues, interruptedArtifactIssues(engine.options.CacheDir, engine.options.TargetDir)...)
 	if engine.options.ProjectRoot != "" {
@@ -278,6 +283,26 @@ func (engine *Engine) Doctor(ctx context.Context, repair bool) (DoctorReport, er
 		return report.Issues[i].Message < report.Issues[j].Message
 	})
 	return report, nil
+}
+
+// leftoverInstallIssues reports installs this manifest owns that neither the
+// manifest nor the lock names, which the next sync prunes.
+func (engine *Engine) leftoverInstallIssues(manifest Manifest, lock Lock) ([]DoctorIssue, error) {
+	owned, err := ownedInstalls(engine.newInstaller(), engine.options.TargetDir)
+	if err != nil {
+		return nil, err
+	}
+	locked := lockSkillNames(lock)
+	declared := manifestSkillNames(manifest)
+	var issues []DoctorIssue
+	for _, name := range owned {
+		_, isLocked := locked[name]
+		_, isDeclared := declared[name]
+		if !isLocked && !isDeclared {
+			issues = append(issues, DoctorIssue{Kind: "install", Skill: name, Message: "managed install is no longer locked; sync removes it"})
+		}
+	}
+	return issues, nil
 }
 
 func localSourceIssues(manifest Manifest, lock Lock) []DoctorIssue {

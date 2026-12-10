@@ -138,3 +138,42 @@ func TestDoctorReportsWithoutRepairAndRepairsOnlyWhenAsked(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "current", statuses[0].Status)
 }
+
+func TestSyncPrunesManagedInstallWhoseLockEntryChangedOutsideSkillsrc(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	local := filepath.Join(root, "local")
+	makeSkill(t, filepath.Join(local, "keep"), "keep", "keep")
+	makeSkill(t, filepath.Join(local, "gone"), "gone", "gone")
+	manifest := filepath.Join(root, ".skillsrc")
+	writeTestFile(t, manifest, "version=1\n[[sources]]\npath=\"./local\"\nskills=[\"keep\",\"gone\"]\n")
+	options := testOptions(root, manifest)
+	_, err := NewEngine(options).Sync(context.Background())
+	require.NoError(t, err)
+
+	// A pull or landing brings a manifest and lock that already drop "gone".
+	writeTestFile(t, manifest, "version=1\n[[sources]]\npath=\"./local\"\nskills=[\"keep\"]\n")
+	lock, err := LoadLock(options.LockPath)
+	require.NoError(t, err)
+	skills := lock.Sources[0].Skills[:0]
+	for _, skill := range lock.Sources[0].Skills {
+		if skill.Name != "gone" {
+			skills = append(skills, skill)
+		}
+	}
+	lock.Sources[0].Skills = skills
+	data, err := EncodeLock(lock)
+	require.NoError(t, err)
+	writeTestFile(t, options.LockPath, string(data))
+
+	report, err := NewEngine(options).Doctor(context.Background(), false)
+	require.NoError(t, err)
+	require.Len(t, report.Issues, 1)
+	assert.Equal(t, "gone", report.Issues[0].Skill)
+
+	result, err := NewEngine(options).Sync(context.Background())
+	require.NoError(t, err)
+	assert.Contains(t, result.Skills, SkillAction{Name: "gone", Action: "pruned"})
+	assert.NoDirExists(t, filepath.Join(options.TargetDir, "gone"))
+	assert.DirExists(t, filepath.Join(options.TargetDir, "keep"))
+}

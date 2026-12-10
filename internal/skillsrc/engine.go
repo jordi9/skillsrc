@@ -1057,10 +1057,21 @@ func (engine *Engine) installResolvedSkill(ctx context.Context, installer *insta
 	return SkillAction{Name: skill.Name, Action: action}, nil
 }
 
+// pruneRemovedSkills removes what the old lock had and the new one drops, and
+// any other install this manifest owns that the new lock does not name: a lock
+// changed by version control or by hand never passes through the old one.
 func (engine *Engine) pruneRemovedSkills(installer *installer, oldLock, newLock Lock) ([]SkillAction, error) {
 	desired := lockSkillNames(newLock)
+	candidates := lockSkillNames(oldLock)
+	owned, err := ownedInstalls(installer, engine.options.TargetDir)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range owned {
+		candidates[name] = struct{}{}
+	}
 	var oldNames []string
-	for name := range lockSkillNames(oldLock) {
+	for name := range candidates {
 		oldNames = append(oldNames, name)
 	}
 	sort.Strings(oldNames)
@@ -1165,6 +1176,29 @@ func lockFromResolved(resolved []resolvedSource) Lock {
 		lock.Sources[i] = resolved[i].lock
 	}
 	return lock
+}
+
+// ownedInstalls lists the skill directories in target whose ownership marker
+// names this manifest, sorted. Symlinks, files, and unmarked or foreign
+// directories are not ours.
+func ownedInstalls(installer *installer, target string) ([]string, error) {
+	entries, err := os.ReadDir(target)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, entry := range entries {
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		if managed, _ := installer.managed(filepath.Join(target, entry.Name()), entry.Name()); managed {
+			names = append(names, entry.Name())
+		}
+	}
+	return names, nil
 }
 
 func lockSkillNames(lock Lock) map[string]struct{} {
